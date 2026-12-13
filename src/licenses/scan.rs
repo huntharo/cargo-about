@@ -139,8 +139,7 @@ enum ScanResult {
 }
 
 fn scan_text(contents: &str, strat: &Scanner<'_>, threshold: f32) -> ScanResult {
-    let text = spdx::detection::TextData::new(contents);
-    let lic_match = strat.scan(&text);
+    let lic_match = strat.scan_str(contents);
 
     let Some(identified) = lic_match.license else {
         return ScanResult::NoLicense;
@@ -169,5 +168,51 @@ fn scan_text(contents: &str, strat: &Scanner<'_>, threshold: f32) -> ScanResult 
         }
     } else {
         ScanResult::LowLicenseChance(lic_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_scans_preserve_license_text_and_confidence() {
+        let store = crate::licenses::store_from_cache().unwrap();
+        let scanner = Scanner::new(&store)
+            .confidence_threshold(0.3)
+            .optimize(false)
+            .max_passes(1);
+
+        // Reuse the scanner across enough source files to exercise indexed detection.
+        for i in 0..100 {
+            let source = format!("pub const VALUE: usize = {i};");
+            assert!(matches!(
+                scan_text(&source, &scanner, 0.8),
+                ScanResult::NoLicense
+            ));
+        }
+
+        let mit = include_str!("../../LICENSE-MIT");
+        for text in [
+            mit.to_owned(),
+            mit.replace("Embark Studios", "José García")
+                .replace('\n', "\r\n"),
+        ] {
+            let reference = scanner.scan(&spdx::detection::TextData::new(&text));
+            assert!(reference.score >= 0.8);
+            let file =
+                check_is_license_file("LICENSE".into(), text.clone(), &scanner, reference.score)
+                    .unwrap();
+            let LicenseSource::Detected(id) = file.license else {
+                panic!("expected a detected license");
+            };
+            assert_eq!(id.name, "MIT");
+            assert_eq!(file.confidence.to_bits(), reference.score.to_bits());
+            assert!(matches!(file.kind, LicenseFileKind::Text(contents) if contents == text));
+            assert!(matches!(
+                scan_text(&text, &scanner, reference.score.next_up()),
+                ScanResult::LowLicenseChance(_)
+            ));
+        }
     }
 }

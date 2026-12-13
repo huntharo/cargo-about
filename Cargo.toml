@@ -63,7 +63,7 @@ serde_json = "1.0"
 # Used for checking version requirements
 semver = { version = "1.0", features = ["serde"] }
 # License expression parsing and evaluation
-spdx = { version = "0.13", features = ["detection-parallel", "detection-inline-cache", "text"] }
+spdx = { git = "https://github.com/huntharo/spdx.git", rev = "5fa04540eb0284a3b7502f1998d1b3746d40f847", features = ["detection-parallel", "detection-inline-cache", "text"] }
 toml-span = "0.7"
 # Hashing
 twox-hash = "2.0"
